@@ -1,0 +1,50 @@
+
+# =========================
+# Python / FastAPI (Backend)
+# =========================
+
+__pycache__/
+*.py[cod]
+*.so
+
+# Virtual environments
+venv/
+.venv/
+env/
+
+# Environment variables
+.env
+.env.*
+
+# Python tools
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# =========================
+# Node / React (Frontend)
+# =========================
+
+node_modules/
+dist/
+build/
+
+# Environment variables
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+
+# =========================
+# IDE / Editor
+# =========================
+
+.vscode/
+.idea/
+
+# =========================
+# OS files
+# =========================
+
+.DS_Store
+Thumbs.db
