@@ -4,13 +4,14 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import health
+from app.api import health, me, organizer, auth
 from app.core.config import get_settings
 from app.core.errors import register_error_handlers
 from app.core.logging import setup_logging
 from app.core.middleware import request_context
 from app.core.redis import redis_client
 from app.db.session import engine
+
 
 
 @asynccontextmanager
@@ -35,6 +36,9 @@ def create_app() -> FastAPI:
     )
     register_error_handlers(app)
     app.include_router(health.router)
+    app.include_router(me.router)
+    app.include_router(organizer.router)
+    app.include_router(auth.router)
     return app
 
 
