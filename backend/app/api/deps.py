@@ -27,3 +27,12 @@ def require_organizer(user: User = Depends(get_current_user)) -> User:
     if user.role != UserRole.organizer:
         raise AppError(403, "FORBIDDEN", "Organizer account required")
     return user
+
+async def get_optional_user(
+    creds: HTTPAuthorizationCredentials | None = Depends(bearer),
+    db: AsyncSession = Depends(get_db),
+) -> User | None:
+    """Like get_current_user, but anonymous visitors get None instead of a 401."""
+    if creds is None:
+        return None
+    return await get_current_user(creds, db)

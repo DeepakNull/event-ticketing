@@ -62,3 +62,7 @@ async def attendee_token(client):
 @pytest_asyncio.fixture
 async def organizer_token(client):
     return await _user_token(client, "organizer@example.com", "organizer")
+
+@pytest_asyncio.fixture
+async def other_organizer_token(client):
+    return await _user_token(client, "other-organizer@example.com", "organizer")
