@@ -1,65 +1,17 @@
 import uuid
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import select, update
+from sqlalchemy import select
 
 from app.db.session import SessionLocal
-from app.models import Event, Seat
+from app.models import Seat
 from app.services.events import row_label
+from tests.helpers import EVENTS, auth, create_event, future, payload, publish, set_event_start, set_seats
 
-EVENTS = "/api/v1/events"
 MY_EVENTS = "/api/v1/me/events"
 
+EVENTS = "/api/v1/events"
 
-def auth(token: str) -> dict:
-    return {"Authorization": f"Bearer {token}"}
-
-
-def future(days: int = 30) -> str:
-    return (datetime.now(timezone.utc) + timedelta(days=days)).isoformat()
-
-
-def payload(**overrides) -> dict:
-    data = {
-        "title": "Rock Night",
-        "description": "Live music under the stars",
-        "venue": "Open Air Theatre",
-        "starts_at": future(),
-        "categories": [
-            {"name": "VIP", "price_paise": 100000, "rows": 5, "seats_per_row": 10},        # 50 seats
-            {"name": "General", "price_paise": 50000, "rows": 10, "seats_per_row": 10},    # 100 seats
-        ],
-    }
-    data.update(overrides)
-    return data
-
-
-async def create_event(client, token, **overrides) -> dict:
-    r = await client.post(EVENTS, json=payload(**overrides), headers=auth(token))
-    assert r.status_code == 201, r.text
-    return r.json()
-
-
-async def publish(client, token, event_id) -> dict:
-    r = await client.post(f"{EVENTS}/{event_id}/publish", headers=auth(token))
-    assert r.status_code == 200, r.text
-    return r.json()
-
-
-async def set_seats(seat_ids, status, held_until=None) -> None:
-    """Simulate what holds/orders will do on later days, by writing straight to the DB."""
-    async with SessionLocal() as s:
-        await s.execute(
-            update(Seat).where(Seat.id.in_([uuid.UUID(i) for i in seat_ids]))
-            .values(status=status, held_until=held_until)
-        )
-        await s.commit()
-
-
-async def set_event_start(event_id, when) -> None:
-    async with SessionLocal() as s:
-        await s.execute(update(Event).where(Event.id == uuid.UUID(event_id)).values(starts_at=when))
-        await s.commit()
 
 
 # 1

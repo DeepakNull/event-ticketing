@@ -21,6 +21,8 @@ class Settings(BaseSettings):
     razorpay_key_id: str = ""
     razorpay_key_secret: str = ""
     razorpay_webhook_secret: str = ""
+    redis_gate_enabled: bool = True
+    sweeper_interval_seconds: int = 15
     run_background_jobs: bool = False
     rate_limit_enabled: bool = True
     cors_origins: str = "http://localhost:5173"  
