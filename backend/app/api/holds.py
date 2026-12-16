@@ -37,6 +37,7 @@ async def get_hold(
     return await svc.build_hold_view(db, hold)
 
 
+
 @router.delete("/holds/{hold_id}", status_code=204)
 async def release_hold(
     hold_id: uuid.UUID,
@@ -45,3 +46,12 @@ async def release_hold(
 ):
     await svc.release_hold(db, hold_id, user)
     return Response(status_code=204)
+
+
+
+@router.get("/me/holds", response_model=list[HoldOut])
+async def get_my_holds(
+    user: User = Depends(get_current_user), 
+    db: AsyncSession = Depends(get_db),
+):
+    return await svc.get_user_holds(db, user)

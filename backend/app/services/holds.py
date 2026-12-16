@@ -166,6 +166,21 @@ async def get_owned_hold(db: AsyncSession, hold_id: uuid.UUID, user: User, for_u
     return hold
 
 
+async def get_user_holds(db: AsyncSession, user: User) -> list[HoldOut]:
+    holds = (
+        await db.execute(
+            select(Hold)
+            .where(Hold.user_id == user.id)
+            .order_by(Hold.expires_at.desc())
+        )
+    ).scalars().all()
+
+    return [
+        await build_hold_view(db, hold)
+        for hold in holds
+    ]
+
+
 # ------------------------------------------------------------------ release
 async def _free_seats_of_holds(db: AsyncSession, hold_ids: list[uuid.UUID]) -> list[tuple]:
     """Free every seat still owned by these holds. Returns (seat_id, event_id, old_hold_id) tuples.

@@ -86,8 +86,7 @@ function EventDetails() {
             return;
         }
 
-        // Seat selection will be implemented in a later phase.
-        alert("Seat selection is coming soon!");
+        navigate(`/events/${id}/seats`);
     }
 
     if (isPending) {

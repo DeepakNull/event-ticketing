@@ -49,3 +49,12 @@ export async function createEvent(eventData) {
 
     return response.data;
 }
+
+
+export async function getSeats(eventId) {
+    const response = await api.get(
+        `/api/v1/events/${eventId}/seats`
+    );
+
+    return response.data;
+}
