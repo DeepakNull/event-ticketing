@@ -5,6 +5,10 @@ from sqlalchemy import update
 
 from app.db.session import SessionLocal
 from app.models import Event, Hold, Seat
+from sqlalchemy import func, select  
+
+
+FREE_CATEGORIES = [{"name": "Open", "price_paise": 0, "rows": 2, "seats_per_row": 5}]
 
 EVENTS = "/api/v1/events"
 HOLDS = "/api/v1/holds"
@@ -68,3 +72,28 @@ async def age_hold(hold_id: str, minutes: int = 1) -> None:
         await s.execute(update(Hold).where(Hold.id == uuid.UUID(hold_id)).values(expires_at=past))
         await s.execute(update(Seat).where(Seat.hold_id == uuid.UUID(hold_id)).values(held_until=past))
         await s.commit()
+        
+        
+async def published_event(client, token, **overrides):
+    """Create + publish an event. Returns (event, seats). Seats come back VIP first, General last."""
+    event = await create_event(client, token, **overrides)
+    await publish(client, token, event["id"])
+    seats = (await client.get(f"{EVENTS}/{event['id']}/seats")).json()
+    return event, seats
+
+
+async def place_hold(client, event_id, user, seat_ids) -> dict:
+    r = await client.post(f"{EVENTS}/{event_id}/holds", json={"seat_ids": seat_ids}, headers=user["headers"])
+    assert r.status_code == 201, r.text
+    return r.json()
+
+
+async def do_checkout(client, hold_id, user, key="test-key-0001", json=None):
+    return await client.post(
+        f"{HOLDS}/{hold_id}/checkout", json=json, headers={**user["headers"], "Idempotency-Key": key}
+    )
+
+
+async def count(model, *conditions) -> int:
+    async with SessionLocal() as s:
+        return await s.scalar(select(func.count()).select_from(model).where(*conditions))

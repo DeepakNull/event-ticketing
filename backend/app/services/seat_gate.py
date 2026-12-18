@@ -41,6 +41,29 @@ end
 return 1
 """
 
+# Extend: push the TTL out, but only for keys that still belong to this hold.
+EXTEND_LUA = """
+for _, key in ipairs(KEYS) do
+    if redis.call('GET', key) == ARGV[1] then
+        redis.call('EXPIRE', key, ARGV[2])
+    end
+end
+return 1
+"""
+
+_extend = redis_client.register_script(EXTEND_LUA)
+
+
+async def extend(event_id, seat_ids: list[uuid.UUID], hold_id: uuid.UUID, ttl_seconds: int) -> None:
+    """Best-effort TTL extension (mirrors the extension done in Postgres). Redis is never the final word."""
+    if not seat_ids:
+        return
+    keys = [seat_key(event_id, s) for s in seat_ids]
+    try:
+        await _extend(keys=keys, args=[str(hold_id), ttl_seconds])
+    except REDIS_DOWN:
+        log.warning("redis unavailable while extending keys for hold %s", hold_id)
+
 _acquire = redis_client.register_script(ACQUIRE_LUA)
 _release = redis_client.register_script(RELEASE_LUA)
 

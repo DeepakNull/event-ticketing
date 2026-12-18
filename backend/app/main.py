@@ -6,21 +6,27 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import auth, events, health, holds, me, organizer
+from app.api import auth, dev, events, health, holds, me, orders, organizer
 from app.core.config import get_settings
 from app.core.errors import register_error_handlers
 from app.core.logging import setup_logging
 from app.core.middleware import request_context
 from app.core.redis import redis_client
 from app.db.session import engine
+from app.services.payment_gateway import get_gateway
 from app.worker import sweeper_loop
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    logging.getLogger("app").info("starting up")
+    log = logging.getLogger("app")
+    settings = get_settings()
+    gateway = get_gateway()  # fail fast if PAYMENT_GATEWAY=razorpay but the keys are missing
+    log.info("starting up (payment gateway: %s)", gateway.name)
+    if settings.env == "production" and gateway.name == "fake":
+        log.warning("production is running with the FAKE payment gateway")
     task = None
-    if get_settings().run_background_jobs:
+    if settings.run_background_jobs:
         task = asyncio.create_task(sweeper_loop())
     yield
     if task:
@@ -50,6 +56,9 @@ def create_app() -> FastAPI:
     app.include_router(organizer.router)
     app.include_router(events.router)
     app.include_router(holds.router)
+    app.include_router(orders.router)
+    if settings.payment_gateway == "fake" and settings.env != "production":
+        app.include_router(dev.router)  # the fake-pay endpoint exists ONLY here
     return app
 
 

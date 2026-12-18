@@ -2,6 +2,7 @@ import os
 import uuid
 
 from app.core.config import Settings, get_settings
+from app.services.payment_gateway import get_gateway  # noqa: E402
 
 # Point the app at the TEST database/Redis BEFORE any app module creates its engine.
 _s = Settings()
@@ -16,6 +17,7 @@ os.environ["REDIS_GATE_ENABLED"] = "true"
 os.environ["HOLD_TTL_SECONDS"] = "600"
 os.environ["MAX_SEATS_PER_HOLD"] = "6"
 os.environ["ENV"] = "test"
+os.environ["PAYMENT_GATEWAY"] = "fake"
 get_settings.cache_clear()
 
 import pytest_asyncio  # noqa: E402
@@ -53,6 +55,10 @@ async def _flush_redis():
     await redis_client.flushdb()  # DB 1 only (asserted above)
     yield
 
+@pytest_asyncio.fixture(autouse=True)
+async def _reset_fake_gateway():
+    get_gateway().reset()
+    yield
 
 @pytest_asyncio.fixture
 async def client():
