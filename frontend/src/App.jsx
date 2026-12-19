@@ -11,6 +11,7 @@ import Home from "./pages/public/Home";
 import EventDetails from "./pages/public/EventDetails";
 import Checkout from "./pages/public/Checkout";
 import Seats from "./pages/public/Seats";
+import OrderDetails from "./pages/public/OrderDetails";
 
 import Events from "./pages/organizer/Event";
 import CreateEvent from "./pages/organizer/CreateEvent";
@@ -36,6 +37,10 @@ export default function App() {
           <Route
             path="/checkout/:holdId"
             element={<Checkout />}
+          />
+          <Route
+            path="/orders/:orderId"
+            element={<OrderDetails />}
           />
         </Route>
 

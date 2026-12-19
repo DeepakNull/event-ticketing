@@ -1,9 +1,16 @@
 
 import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { getHold, releaseHold } from "../../api/holds";
+import {
+    createCheckout,
+    verifyPayment,
+} from "../../api/orders";
+
+import { useAuth } from "../../context/AuthContext";
+import loadRazorpay from "../../utils/loadRazorpay";
 
 import Card from "../../components/Card";
 import Spinner from "../../components/Spinner";
@@ -31,9 +38,16 @@ function formatTime(seconds) {
 
 function Checkout() {
     const { holdId } = useParams();
+    const navigate = useNavigate();
     const queryClient = useQueryClient();
+    const { user } = useAuth();
 
     const [secondsLeft, setSecondsLeft] = useState(0);
+    const [isProcessing, setIsProcessing] = useState(false);
+    const [orderCreated, setOrderCreated] = useState(false);
+    const [paymentError, setPaymentError] = useState("");
+    const [paymentMessage, setPaymentMessage] = useState("");
+    const [verificationDetails, setVerificationDetails] = useState(null);
 
     const {
         data: hold,
@@ -76,6 +90,126 @@ function Checkout() {
         },
     });
 
+    // Verify a successful Razorpay payment with the backend.
+    async function submitVerification(orderId, paymentDetails) {
+        setPaymentError("");
+        setPaymentMessage("Verifying your payment...");
+
+        try {
+            await verifyPayment(orderId, paymentDetails);
+
+            navigate(`/orders/${orderId}`);
+        } catch (error) {
+            console.error("Payment verification failed:", error);
+
+            setVerificationDetails({
+                orderId,
+                paymentDetails,
+            });
+
+            setPaymentMessage("");
+
+            setPaymentError(
+                "Payment may have succeeded, but verification could not be completed. Please retry verification before attempting another payment."
+            );
+        }
+    }
+
+    // Create the backend order and open Razorpay.
+    async function handlePayment() {
+        setIsProcessing(true);
+        setPaymentError("");
+        setPaymentMessage("");
+
+        try {
+            const checkout = await createCheckout(holdId);
+
+            setOrderCreated(true);
+
+            // Refresh the hold because checkout may extend its expiry.
+            await refetch();
+
+            // Free bookings are fulfilled directly by the backend.
+            if (!checkout.requires_payment) {
+                navigate(`/orders/${checkout.order_id}`);
+                return;
+            }
+
+            // Load Razorpay's checkout SDK.
+            const loaded = await loadRazorpay();
+
+            if (!loaded) {
+                throw new Error(
+                    "Unable to load Razorpay. Please check your internet connection and try again."
+                );
+            }
+
+            const options = {
+                key: checkout.key_id,
+                amount: checkout.amount_paise,
+                currency: checkout.currency,
+                name: "Event Tickets",
+                description: `Booking payment`,
+                order_id: checkout.gateway_order_id,
+
+                prefill: {
+                    name: user?.name || "",
+                    email: user?.email || "",
+                },
+
+                theme: {
+                    color: "#2563eb",
+                },
+
+                handler: async function (response) {
+                    await submitVerification(
+                        checkout.order_id,
+                        response
+                    );
+                },
+
+                modal: {
+                    ondismiss: function () {
+                        setPaymentMessage(
+                            "Payment window closed. Your order is still available for retry."
+                        );
+                    },
+                },
+            };
+
+            const razorpay = new window.Razorpay(options);
+
+            razorpay.on("payment.failed", function (response) {
+                setPaymentError(
+                    response.error?.description ||
+                    "Payment failed. You can try again."
+                );
+            });
+
+            razorpay.open();
+        } catch (error) {
+            console.error("Checkout failed:", error);
+
+            setPaymentError(
+                error.response?.data?.detail ||
+                error.message ||
+                "Unable to start checkout. Please try again."
+            );
+        } finally {
+            setIsProcessing(false);
+        }
+    }
+
+    // Retry verification without making another payment.
+    async function handleRetryVerification() {
+        if (!verificationDetails) return;
+
+        await submitVerification(
+            verificationDetails.orderId,
+            verificationDetails.paymentDetails
+        );
+    }
+
     if (isPending) {
         return (
             <div className="flex justify-center py-24">
@@ -106,6 +240,7 @@ function Checkout() {
         inactiveStatuses.includes(hold.status.toLowerCase());
 
     const isReleased = releaseMutation.isSuccess;
+    const isFree = hold.total_paise === 0;
 
     return (
         <main className="max-w-3xl mx-auto px-4 py-10">
@@ -125,10 +260,12 @@ function Checkout() {
                     Time remaining to complete your booking
                 </p>
 
-                <p className={`text-4xl font-bold tabular-nums ${isInactive
-                        ? "text-red-600"
-                        : "text-blue-600"
-                    }`}>
+                <p
+                    className={`text-4xl font-bold tabular-nums ${isInactive
+                            ? "text-red-600"
+                            : "text-blue-600"
+                        }`}
+                >
                     {formatTime(secondsLeft)}
                 </p>
 
@@ -179,10 +316,11 @@ function Checkout() {
                 </div>
             </Card>
 
-            {/* Actions */}
+            {/* Payment and hold actions */}
             <Card className="p-6">
                 <p className="text-sm text-gray-500 mb-4">
-                    Hold status: <span className="font-semibold text-gray-800">
+                    Hold status:{" "}
+                    <span className="font-semibold text-gray-800">
                         {isReleased ? "released" : hold.status}
                     </span>
                 </p>
@@ -201,15 +339,64 @@ function Checkout() {
                         </Link>
                     </div>
                 ) : (
+                    <>
+                        {/* Payment button */}
+                        <button
+                            type="button"
+                            disabled={
+                                isInactive ||
+                                isProcessing ||
+                                !!verificationDetails
+                            }
+                            onClick={handlePayment}
+                            className="w-full bg-blue-600 text-white px-5 py-3 rounded-lg font-semibold disabled:bg-gray-300 disabled:cursor-not-allowed"
+                        >
+                            {isProcessing
+                                ? "Preparing checkout..."
+                                : isFree
+                                    ? "Reserve free"
+                                    : `Pay ${formatPrice(hold.total_paise)}`}
+                        </button>
+
+                        {/* Release seats only before an order exists */}
+                        {!orderCreated && (
+                            <button
+                                type="button"
+                                disabled={
+                                    isInactive ||
+                                    releaseMutation.isPending
+                                }
+                                onClick={() => releaseMutation.mutate()}
+                                className="w-full mt-3 bg-red-600 text-white px-5 py-3 rounded-lg font-semibold disabled:bg-gray-300 disabled:cursor-not-allowed"
+                            >
+                                {releaseMutation.isPending
+                                    ? "Releasing seats..."
+                                    : "Release seats"}
+                            </button>
+                        )}
+                    </>
+                )}
+
+                {paymentMessage && (
+                    <p className="text-blue-700 text-sm mt-4">
+                        {paymentMessage}
+                    </p>
+                )}
+
+                {paymentError && (
+                    <p className="text-red-600 text-sm mt-4">
+                        {paymentError}
+                    </p>
+                )}
+
+                {verificationDetails && (
                     <button
                         type="button"
-                        disabled={isInactive || releaseMutation.isPending}
-                        onClick={() => releaseMutation.mutate()}
-                        className="w-full bg-red-600 text-white px-5 py-3 rounded-lg font-semibold disabled:bg-gray-300 disabled:cursor-not-allowed"
+                        disabled={isProcessing}
+                        onClick={handleRetryVerification}
+                        className="w-full mt-3 border border-blue-600 text-blue-600 px-5 py-3 rounded-lg font-semibold disabled:opacity-50"
                     >
-                        {releaseMutation.isPending
-                            ? "Releasing seats..."
-                            : "Release seats"}
+                        Retry payment verification
                     </button>
                 )}
 

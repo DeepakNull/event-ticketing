@@ -108,14 +108,14 @@ function CreateEvent() {
                 return;
             }
 
-            if (
-                category.price === "" ||
-                !Number.isFinite(Number(category.price)) ||
-                Number(category.price) <= 0
-            ) {
-                setError("Category prices must be greater than zero.");
-                return;
-            }
+            // if (
+            //     category.price === "" ||
+            //     !Number.isFinite(Number(category.price)) ||
+            //     Number(category.price) <= 0
+            // ) {
+            //     setError("Category prices must be greater than zero.");
+            //     return;
+            // }
 
             if (
                 !Number.isInteger(Number(category.rows)) ||
@@ -331,7 +331,7 @@ function CreateEvent() {
 
                                     <input
                                         type="number"
-                                        min="0.01"
+                                        min="0"
                                         step="0.01"
                                         value={category.price}
                                         onChange={(e) =>
@@ -391,7 +391,7 @@ function CreateEvent() {
 
                                 <p className="text-lg font-bold">
                                     {(Number(category.rows) || 0) *
-                                     (Number(category.seats_per_row) || 0)}
+                                        (Number(category.seats_per_row) || 0)}
                                 </p>
                             </div>
 
