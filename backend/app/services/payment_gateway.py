@@ -4,6 +4,8 @@ import hashlib
 import hmac
 import logging
 import uuid
+import time 
+import json 
 from dataclasses import dataclass, field
 from functools import lru_cache
 
@@ -57,6 +59,38 @@ def webhook_signature(secret: str, raw_body: bytes) -> str:
 
 def _same(a: str, b: str) -> bool:
     return hmac.compare_digest(a.encode(), b.encode())  # constant time: no timing side channel
+
+
+# Which payment status each webhook event type means
+EVENT_PAYMENT_STATUS = {
+    "payment.authorized": "authorized",
+    "payment.captured": "captured",
+    "payment.failed": "failed",
+    "order.paid": "captured",
+}
+
+
+def build_razorpay_event(
+    event_type: str, gateway_order_id: str, payment_id: str, amount_paise: int, method: str = "upi"
+) -> bytes:
+    """A webhook body in Razorpay's shape (fake gateway, tests and the replay script all use this)."""
+    payment = {
+        "id": payment_id, "entity": "payment", "amount": amount_paise, "currency": "INR",
+        "status": EVENT_PAYMENT_STATUS[event_type], "order_id": gateway_order_id, "method": method,
+    }
+    payload: dict = {"payment": {"entity": payment}}
+    contains = ["payment"]
+    if event_type == "order.paid":  # this event also carries the order
+        payload["order"] = {"entity": {
+            "id": gateway_order_id, "entity": "order", "amount": amount_paise,
+            "amount_paid": amount_paise, "currency": "INR", "status": "paid",
+        }}
+        contains.append("order")
+    body = {
+        "entity": "event", "account_id": "acc_fake", "event": event_type,
+        "contains": contains, "payload": payload, "created_at": int(time.time()),
+    }
+    return json.dumps(body, separators=(",", ":")).encode()
 
 
 # ---- the interface ----

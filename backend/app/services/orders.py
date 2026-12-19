@@ -4,15 +4,14 @@ import uuid
 from datetime import timedelta
 
 from sqlalchemy import func, select, update
-from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.core.errors import AppError
 from app.models import (
-    Category, Event, Hold, HoldStatus, Order, OrderItem, OrderStatus,
-    Payment, Seat, SeatStatus, Ticket, User,
+    Category, Event, Hold, HoldStatus, Order, OrderItem, OrderStatus
+    , Seat, SeatStatus, Ticket, User,
 )
 from app.schemas.order import (
     CheckoutOut, EventBrief, OrderItemOut, OrderOut, OrderSummary, TicketOut, VerifyPaymentIn,
@@ -20,6 +19,9 @@ from app.schemas.order import (
 from app.services import seat_gate
 from app.services.holds import db_now, get_owned_hold
 from app.services.payment_gateway import GatewayError, GatewayPayment, get_gateway
+
+from app.services import payments as payments_svc
+from app.services.refunds import refund_order
 
 log = logging.getLogger("app.orders")
 
@@ -195,20 +197,6 @@ async def create_checkout(db: AsyncSession, user: User, hold_id: uuid.UUID, idem
     return await _checkout_response(db, order)
 
 
-# ============================================================ fulfilment
-async def record_payment(db: AsyncSession, order_id: uuid.UUID, p: GatewayPayment) -> None:
-    """Insert the payment, or update it, but never overwrite a final status (captured/refunded/failed).
-    Two paths (verify-payment and, from Day 7, the webhook) can record the same payment id at the same time."""
-    stmt = pg_insert(Payment).values(
-        id=uuid.uuid4(), order_id=order_id, gateway_payment_id=p.id, status=p.status,
-        amount_paise=p.amount_paise, method=p.method, raw=p.raw,
-    )
-    stmt = stmt.on_conflict_do_update(
-        index_elements=[Payment.gateway_payment_id],
-        set_={"status": p.status, "method": p.method, "raw": p.raw},
-        where=Payment.status.in_(("created", "authorized")),
-    )
-    await db.execute(stmt)
 
 
 def _claimable(seat: Seat, hold_id: uuid.UUID, now) -> bool:
@@ -221,16 +209,16 @@ def _claimable(seat: Seat, hold_id: uuid.UUID, now) -> bool:
 
 
 async def fulfil_order(db: AsyncSession, order_id: uuid.UUID, source: str, payment: GatewayPayment | None = None) -> Order:
-    """Turn a paid order into tickets. Safe to call any number of times, from any number of places at once."""
-    # lock order: ORDER -> HOLD -> SEATS (hold -> seats matches Day 4's code)
+    """Turn a paid order into tickets. Safe to call any number of times, from any number of places at once.
+    Lock order is ORDER -> PAYMENTS -> HOLD -> SEATS, everywhere."""
     order = await db.scalar(
         select(Order).where(Order.id == order_id).with_for_update().execution_options(populate_existing=True)
     )
     if order is None:
         raise AppError(404, "ORDER_NOT_FOUND", "Order not found")
 
-    if payment is not None:
-        await record_payment(db, order.id, payment)
+    if payment is not None:  # the order lock is already ours, so touching payments is safe
+        await payments_svc.apply_payment_event(db, order.id, payment)
 
     if order.status not in FULFILLABLE:  # already paid / refunded / failed: nothing more to do
         await db.commit()
@@ -252,13 +240,14 @@ async def fulfil_order(db: AsyncSession, order_id: uuid.UUID, source: str, payme
     now = await db_now(db)
 
     if len(seats) != len(seat_ids) or not all(_claimable(s, order.hold_id, now) for s in seats):
-        # Money arrived but the seats went to someone else. Day 7 adds the automatic refund here.
+        # Late payment and the seats went to someone else: close the order, then give the money back.
         order.status = OrderStatus.failed_seats_lost.value
         await db.commit()
-        log.warning("order %s (via %s): paid but seats are gone, needs a refund", order.id, source)
+        log.warning("order %s (via %s): paid but the seats are gone, refunding", order.id, source)
+        await refund_order(db, order.id, reason="seats_unavailable")
         return order
 
-    for seat in seats:
+    for seat in seats:  # seats still free (or still ours): sell them, even if the hold's clock ran out
         seat.status = SeatStatus.sold.value
         seat.hold_id = None
         seat.held_until = None

@@ -21,6 +21,8 @@ class Settings(BaseSettings):
     razorpay_key_id: str = ""
     razorpay_key_secret: str = ""
     razorpay_webhook_secret: str = ""
+    reconciler_interval_seconds: int = 60
+    reconcile_after_seconds: int = 180
     redis_gate_enabled: bool = True
     sweeper_interval_seconds: int = 15
     run_background_jobs: bool = False
