@@ -4,6 +4,7 @@ import logging
 from app.core.config import get_settings
 from app.core.logging import setup_logging
 from app.services.holds import release_expired_holds
+from app.services.reconciler import reconcile_pending_orders
 
 log = logging.getLogger("app.worker")
 
@@ -16,15 +17,32 @@ async def sweeper_loop() -> None:
             released = await release_expired_holds()
             if released:
                 log.info("sweeper expired %s hold(s)", released)
-        except Exception:  # one bad iteration must never kill the loop
+        except Exception:  
             log.exception("sweeper iteration failed")
         await asyncio.sleep(interval)
+
+
+async def reconciler_loop() -> None:
+    interval = get_settings().reconciler_interval_seconds
+    log.info("reconciler started (every %ss)", interval)
+    while True:
+        try:
+            stats = await reconcile_pending_orders()
+            if stats["fulfilled"] or stats["lost"] or stats["expired"] or stats["errors"]:
+                log.info("reconciler: %s", stats)
+        except Exception:
+            log.exception("reconciler iteration failed")
+        await asyncio.sleep(interval)
+
+
+async def run_all() -> None:
+    await asyncio.gather(sweeper_loop(), reconciler_loop())
 
 
 def main() -> None:
     setup_logging(get_settings().log_level)
     try:
-        asyncio.run(sweeper_loop())
+        asyncio.run(run_all())
     except KeyboardInterrupt:
         pass
 

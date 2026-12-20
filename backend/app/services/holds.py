@@ -250,3 +250,5 @@ async def release_expired_holds(batch_size: int = 100) -> int:
             by_hold[(event_id, hold_id)].append(seat_id)
         for (event_id, hold_id), seat_ids in by_hold.items():
             await seat_gate.release(event_id, seat_ids, hold_id)
+            
+free_seats_of_holds = _free_seats_of_holds  # public alias for the reconciler

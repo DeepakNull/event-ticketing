@@ -6,7 +6,8 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import auth, dev, events, health, holds, me, orders, organizer
+from app.api import auth, dev, events, health, holds, me, orders, organizer, webhooks   
+from app.worker import reconciler_loop, sweeper_loop                                    
 from app.core.config import get_settings
 from app.core.errors import register_error_handlers
 from app.core.logging import setup_logging
@@ -25,14 +26,15 @@ async def lifespan(app: FastAPI):
     log.info("starting up (payment gateway: %s)", gateway.name)
     if settings.env == "production" and gateway.name == "fake":
         log.warning("production is running with the FAKE payment gateway")
-    task = None
+    tasks = []
     if settings.run_background_jobs:
-        task = asyncio.create_task(sweeper_loop())
+        tasks = [asyncio.create_task(sweeper_loop()), asyncio.create_task(reconciler_loop())]
     yield
-    if task:
-        task.cancel()
+    for t in tasks:
+        t.cancel()
+    for t in tasks:
         with contextlib.suppress(asyncio.CancelledError):
-            await task
+            await t 
     await redis_client.aclose()
     await engine.dispose()
 
@@ -57,6 +59,7 @@ def create_app() -> FastAPI:
     app.include_router(events.router)
     app.include_router(holds.router)
     app.include_router(orders.router)
+    app.include_router(webhooks.router)
     if settings.payment_gateway == "fake" and settings.env != "production":
         app.include_router(dev.router)  # the fake-pay endpoint exists ONLY here
     return app

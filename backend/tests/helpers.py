@@ -7,11 +7,14 @@ from app.db.session import SessionLocal
 from app.models import Event, Hold, Seat
 from sqlalchemy import func, select  
 
+from app.services.payment_gateway import build_razorpay_event, get_gateway
+
 
 FREE_CATEGORIES = [{"name": "Open", "price_paise": 0, "rows": 2, "seats_per_row": 5}]
 
 EVENTS = "/api/v1/events"
 HOLDS = "/api/v1/holds"
+WEBHOOK = "/api/v1/webhooks/razorpay"
 
 
 def auth(token: str) -> dict:
@@ -97,3 +100,18 @@ async def do_checkout(client, hold_id, user, key="test-key-0001", json=None):
 async def count(model, *conditions) -> int:
     async with SessionLocal() as s:
         return await s.scalar(select(func.count()).select_from(model).where(*conditions))
+    
+    
+def webhook_body(event_type: str, gateway_order_id: str, payment_id: str, amount_paise: int) -> bytes:
+    return build_razorpay_event(event_type, gateway_order_id, payment_id, amount_paise)
+
+
+async def deliver(client, body: bytes, event_id: str | None, signature: str | None = None):
+    """POST a webhook the way Razorpay does. signature=None means 'sign it correctly'."""
+    headers = {
+        "X-Razorpay-Signature": signature if signature is not None else get_gateway().sign_webhook(body),
+        "Content-Type": "application/json",
+    }
+    if event_id:
+        headers["X-Razorpay-Event-Id"] = event_id
+    return await client.post(WEBHOOK, content=body, headers=headers)
