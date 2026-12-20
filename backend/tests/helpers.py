@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy import update
 
 from app.db.session import SessionLocal
-from app.models import Event, Hold, Seat
+from app.models import Event, Hold, Seat, Ticket
 from sqlalchemy import func, select  
 
 from app.services.payment_gateway import build_razorpay_event, get_gateway
@@ -15,6 +15,7 @@ FREE_CATEGORIES = [{"name": "Open", "price_paise": 0, "rows": 2, "seats_per_row"
 EVENTS = "/api/v1/events"
 HOLDS = "/api/v1/holds"
 WEBHOOK = "/api/v1/webhooks/razorpay"
+ME_TICKETS = "/api/v1/me/tickets"
 
 
 def auth(token: str) -> dict:
@@ -115,3 +116,28 @@ async def deliver(client, body: bytes, event_id: str | None, signature: str | No
     if event_id:
         headers["X-Razorpay-Event-Id"] = event_id
     return await client.post(WEBHOOK, content=body, headers=headers)
+
+
+async def free_event(client, token, **overrides):
+    """A published event with 10 free seats (A1-A5, B1-B5). Returns (event, seats)."""
+    return await published_event(client, token, categories=FREE_CATEGORIES, **overrides)
+
+
+async def buy_free_tickets(client, event, seats, user, n=1, start=0) -> list[dict]:
+    """Hold seats[start:start+n], check out (free = instantly paid) and return the user's tickets for those seats."""
+    ids = [s["id"] for s in seats[start : start + n]]
+    hold = await place_hold(client, event["id"], user, ids)
+    r = await do_checkout(client, hold["id"], user, key=f"buy-{uuid.uuid4().hex[:12]}")
+    assert r.status_code == 200 and r.json()["status"] == "paid", r.text
+    groups = (await client.get(ME_TICKETS, headers=user["headers"])).json()
+    return [t for g in groups for t in g["tickets"] if t["seat_id"] in ids]
+
+
+async def scan(client, event_id, headers, **body):
+    return await client.post(f"{EVENTS}/{event_id}/check-in", json=body, headers=headers)
+
+
+async def set_ticket_status(ticket_id: str, status: str) -> None:
+    async with SessionLocal() as s:
+        await s.execute(update(Ticket).where(Ticket.id == uuid.UUID(ticket_id)).values(status=status))
+        await s.commit()

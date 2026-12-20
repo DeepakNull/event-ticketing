@@ -6,7 +6,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import auth, dev, events, health, holds, me, orders, organizer, webhooks   
+from app.api import auth, dev, events, health, holds, me, orders, organizer, webhooks,tickets   
 from app.worker import reconciler_loop, sweeper_loop                                    
 from app.core.config import get_settings
 from app.core.errors import register_error_handlers
@@ -60,6 +60,7 @@ def create_app() -> FastAPI:
     app.include_router(holds.router)
     app.include_router(orders.router)
     app.include_router(webhooks.router)
+    app.include_router(tickets.router)
     if settings.payment_gateway == "fake" and settings.env != "production":
         app.include_router(dev.router)  # the fake-pay endpoint exists ONLY here
     return app
