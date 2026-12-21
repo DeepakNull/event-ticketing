@@ -33,7 +33,7 @@ class Order(Base, IdMixin, CreatedMixin):
     paid_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     __table_args__ = (
-        UniqueConstraint("user_id", "idempotency_key", name="uq_orders_user_idempotency"),
+        UniqueConstraint("user_id", "idempotency_key", name="uq_orders_user_idempotency"),  
         CheckConstraint("amount_paise >= 0", name="ck_orders_amount"),
         check_in("status", OrderStatus, "ck_orders_status"),
         Index("ix_orders_event_status_paid_at", "event_id", "status", "paid_at"),

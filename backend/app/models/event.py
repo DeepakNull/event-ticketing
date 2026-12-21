@@ -18,7 +18,7 @@ class EventStatus(StrEnum):
 class Event(Base, IdMixin, CreatedMixin):
     __tablename__ = "events"
 
-    organizer_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), index=True)
+    organizer_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), index=True) 
     title: Mapped[str] = mapped_column(String(200))
     description: Mapped[str] = mapped_column(Text, default="")
     venue: Mapped[str] = mapped_column(String(200))

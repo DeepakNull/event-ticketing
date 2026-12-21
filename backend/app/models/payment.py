@@ -34,7 +34,7 @@ class Payment(Base, IdMixin, CreatedMixin):
 
     order_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("orders.id"), index=True)
     gateway_payment_id: Mapped[str] = mapped_column(String(100), unique=True)
-    status: Mapped[str] = mapped_column(String(20), default=PaymentStatus.created.value)
+    status: Mapped[str] = mapped_column(String(20), default=PaymentStatus.created.value) 
     amount_paise: Mapped[int]
     method: Mapped[str | None] = mapped_column(String(30))
     raw: Mapped[dict] = mapped_column(JSONB, default=dict)
