@@ -35,4 +35,5 @@ class Ticket(Base, IdMixin, CreatedMixin):
             unique=True,
             postgresql_where=text("status IN ('valid', 'used')"),
         ),
+        Index("ix_tickets_event_status", "event_id", "status"),
     )

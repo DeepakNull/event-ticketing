@@ -233,3 +233,16 @@ def get_gateway() -> PaymentGateway:
             raise RuntimeError("PAYMENT_GATEWAY=razorpay needs RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET")
         return RazorpayGateway(s.razorpay_key_id, s.razorpay_key_secret, s.razorpay_webhook_secret)
     return FakeGateway()
+
+def build_razorpay_refund_event(event_type: str, refund_id: str, payment_id: str, amount_paise: int) -> bytes:
+    """A refund.processed / refund.failed webhook body in Razorpay's shape."""
+    status = "processed" if event_type == "refund.processed" else "failed"
+    body = {
+        "entity": "event", "account_id": "acc_fake", "event": event_type, "contains": ["refund", "payment"],
+        "payload": {"refund": {"entity": {
+            "id": refund_id, "entity": "refund", "amount": amount_paise, "currency": "INR",
+            "payment_id": payment_id, "status": status,
+        }}},
+        "created_at": int(time.time()),
+    }
+    return json.dumps(body, separators=(",", ":")).encode()

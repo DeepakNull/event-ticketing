@@ -8,6 +8,8 @@ from app.db.session import get_db
 from app.models import User
 from app.schemas.order import CheckoutOut, OrderOut, OrderSummary, VerifyPaymentIn
 from app.services import orders as svc
+from app.schemas.refund import RefundIn, RefundOut 
+from app.services import refunds as refunds_svc
 
 router = APIRouter(prefix="/api/v1", tags=["orders"])
 
@@ -50,3 +52,17 @@ async def get_order(
 @router.get("/me/orders", response_model=list[OrderSummary])
 async def my_orders(user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     return await svc.list_my_orders(db, user)
+
+@router.post(
+    "/orders/{order_id}/refund",
+    response_model=RefundOut,
+    dependencies=[Depends(rate_limit_user("refund", 10))],
+)
+async def request_refund(
+    order_id: uuid.UUID,
+    body: RefundIn | None = None,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    # 200 for: refunded now, refund pending at the gateway, or "you already asked" (same refund each time)
+    return await refunds_svc.request_refund(db, user, order_id, body.reason if body else None)
