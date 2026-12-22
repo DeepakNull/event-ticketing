@@ -59,13 +59,14 @@ async def create_event(db: AsyncSession, organizer: User, data: EventCreate) -> 
     event = Event(
         organizer_id=organizer.id, title=data.title, description=data.description,
         venue=data.venue, banner_url=data.banner_url, starts_at=data.starts_at,
-    )
+    ) 
     db.add(event)
     await db.flush()  # INSERT now so event.id exists (still uncommitted)
     await add_categories_and_seats(db, event.id, data.categories)
     await db.commit()  # event + categories + seats become permanent together, or not at all
-    await db.refresh(event)
+    await db.refresh(event) 
     return event
+
 
 
 # ---------------------------------------------------------------- loading

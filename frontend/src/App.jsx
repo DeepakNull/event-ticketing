@@ -12,9 +12,11 @@ import EventDetails from "./pages/public/EventDetails";
 import Checkout from "./pages/public/Checkout";
 import Seats from "./pages/public/Seats";
 import OrderDetails from "./pages/public/OrderDetails";
+import EventScanner from "./pages/organizer/EventScanner";
 
 import Events from "./pages/organizer/Event";
 import CreateEvent from "./pages/organizer/CreateEvent";
+import Tickets from "./pages/attendee/Tickets";
 
 export default function App() {
   return (
@@ -42,6 +44,10 @@ export default function App() {
             path="/orders/:orderId"
             element={<OrderDetails />}
           />
+          <Route
+            path="/tickets"
+            element={<Tickets />}
+          />
         </Route>
 
         {/* Organizer routes */}
@@ -53,6 +59,10 @@ export default function App() {
           <Route
             path="/organizer/events/new"
             element={<CreateEvent />}
+          />
+          <Route
+            path="/organizer/events/:id/scan"
+            element={<EventScanner />}
           />
         </Route>
       </Routes>

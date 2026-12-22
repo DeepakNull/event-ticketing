@@ -248,12 +248,27 @@ export default function OrderDetails() {
                 </Card>
             )}
 
-            <Link
-                to="/"
-                className="inline-block bg-blue-600 text-white px-5 py-3 rounded-lg font-semibold"
-            >
-                Back to home
-            </Link>
+
+            <div className="flex flex-wrap gap-3">
+
+                {isPaid && order.tickets.length > 0 && (
+                    <Link
+                        to="/tickets"
+                        className="inline-block bg-blue-600 text-white px-5 py-3 rounded-lg font-semibold"
+                    >
+                        View My Tickets
+                    </Link>
+                )}
+
+                <Link
+                    to="/"
+                    className="inline-block border border-gray-300 px-5 py-3 rounded-lg font-semibold"
+                >
+                    Back to home
+                </Link>
+
+            </div>
+
 
         </main>
     );

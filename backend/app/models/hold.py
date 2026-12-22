@@ -15,7 +15,7 @@ class HoldStatus(StrEnum):
     expired = "expired"
 
 
-class Hold(Base, IdMixin, CreatedMixin):
+class Hold(Base, IdMixin, CreatedMixin): 
     __tablename__ = "holds"
 
     event_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("events.id"), index=True)
