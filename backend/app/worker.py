@@ -5,6 +5,7 @@ from app.core.config import get_settings
 from app.core.logging import setup_logging
 from app.services.holds import release_expired_holds
 from app.services.reconciler import reconcile_pending_orders
+from app.services.refunds import retry_pending_refunds
 
 log = logging.getLogger("app.worker")
 
@@ -28,12 +29,11 @@ async def reconciler_loop() -> None:
     while True:
         try:
             stats = await reconcile_pending_orders()
-            if stats["fulfilled"] or stats["lost"] or stats["expired"] or stats["errors"]:
-                log.info("reconciler: %s", stats)
+            refunds_sent = await retry_pending_refunds()
+            if stats["fulfilled"] or stats["lost"] or stats["expired"] or stats["errors"] or refunds_sent:
+                log.info("reconciler: %s, refunds retried: %s", stats, refunds_sent)
         except Exception:
             log.exception("reconciler iteration failed")
-        await asyncio.sleep(interval)
-
 
 async def run_all() -> None:
     await asyncio.gather(sweeper_loop(), reconciler_loop())

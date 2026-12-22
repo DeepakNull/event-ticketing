@@ -27,6 +27,7 @@ class Settings(BaseSettings):
     sweeper_interval_seconds: int = 15
     run_background_jobs: bool = False
     rate_limit_enabled: bool = True
+    refund_cutoff_hours: int = 24
     cors_origins: str = "http://localhost:5173"  
     
     @property 

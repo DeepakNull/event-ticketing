@@ -16,6 +16,7 @@ EVENTS = "/api/v1/events"
 HOLDS = "/api/v1/holds"
 WEBHOOK = "/api/v1/webhooks/razorpay"
 ME_TICKETS = "/api/v1/me/tickets"
+ORDERS = "/api/v1/orders"
 
 
 def auth(token: str) -> dict:
@@ -141,3 +142,23 @@ async def set_ticket_status(ticket_id: str, status: str) -> None:
     async with SessionLocal() as s:
         await s.execute(update(Ticket).where(Ticket.id == uuid.UUID(ticket_id)).values(status=status))
         await s.commit()
+        
+async def open_paid_order(client, event, seats, user, n=1, start=0) -> dict:
+    """Hold + checkout on a PAID event. The order stays pending: nobody has paid yet."""
+    ids = [s["id"] for s in seats[start : start + n]]
+    hold = await place_hold(client, event["id"], user, ids)
+    r = await do_checkout(client, hold["id"], user, key=f"open-{uuid.uuid4().hex[:12]}")
+    assert r.status_code == 200 and r.json()["requires_payment"], r.text
+    body = r.json()
+    return {"user": user, "hold": hold, "seat_ids": ids, "order_id": body["order_id"],
+            "gorder": body["gateway_order_id"], "amount": body["amount_paise"]}
+
+
+async def buy_paid_tickets(client, event, seats, user, n=1, start=0) -> dict:
+    """Hold, check out and 'pay' with the fake gateway (through the real webhook handler). Returns the order + tickets."""
+    o = await open_paid_order(client, event, seats, user, n=n, start=start)
+    r = await client.post(f"/api/v1/dev/fake-pay/{o['order_id']}", headers=user["headers"])
+    assert r.status_code == 200 and r.json()["status"] == "paid", r.text
+    groups = (await client.get(ME_TICKETS, headers=user["headers"])).json()
+    o["tickets"] = [t for g in groups for t in g["tickets"] if t["seat_id"] in o["seat_ids"]]
+    return o

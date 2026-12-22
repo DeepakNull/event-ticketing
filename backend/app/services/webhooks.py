@@ -11,8 +11,8 @@ from app.core.errors import AppError
 from app.models import Order, Payment, Refund, WebhookEvent
 from app.services import orders as orders_svc 
 from app.services import payments as payments_svc
-from app.services.holds import db_now
 from app.services.payment_gateway import EVENT_PAYMENT_STATUS, GatewayPayment, get_gateway
+from app.services import refunds as refunds_svc
 
 log = logging.getLogger("app.webhooks")
 PROVIDER = "razorpay"
@@ -128,25 +128,13 @@ async def _on_refund_event(db: AsyncSession, event_type: str, payload: dict) -> 
     except (KeyError, TypeError):
         return "ignored: malformed refund payload"
 
-    refund = await db.scalar(
-        select(Refund).where(Refund.gateway_refund_id == gateway_refund_id)
-        .with_for_update().execution_options(populate_existing=True)
-    )
-    if refund is None:  # the webhook can outrun our own bookkeeping: find it through the payment
-        refund = await db.scalar(
-            select(Refund).join(Payment, Payment.id == Refund.payment_id)
+    # find the order WITHOUT locking, then let apply_refund_event lock ORDER first (the lock-order rule)
+    order_id = await db.scalar(select(Refund.order_id).where(Refund.gateway_refund_id == gateway_refund_id))
+    if order_id is None:  # the webhook can outrun our own bookkeeping: find it through the payment
+        order_id = await db.scalar(
+            select(Refund.order_id).join(Payment, Payment.id == Refund.payment_id)
             .where(Payment.gateway_payment_id == gateway_payment_id)
-            .with_for_update(of=Refund).execution_options(populate_existing=True)
         )
-    if refund is None:
+    if order_id is None:
         return "ignored: unknown refund"
-    if refund.status == "processed":
-        return "noop: refund already processed"
-    refund.gateway_refund_id = refund.gateway_refund_id or gateway_refund_id
-    if event_type == "refund.processed":
-        refund.status = "processed"
-        refund.processed_at = await db_now(db)
-    else:
-        refund.status = "failed"
-        log.error("refund %s failed at the gateway", refund.id)
-    return None  # Day 9 also updates the order, tickets and seats here
+    return await refunds_svc.apply_refund_event(db, order_id, event_type, gateway_refund_id)
