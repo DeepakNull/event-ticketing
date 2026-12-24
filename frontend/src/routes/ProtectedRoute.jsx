@@ -17,7 +17,7 @@ function ProtectedRoute({ role }) {
         );
     }
 
-    //Loggin in but wrong role 
+    //LoggedIn in but wrong role 
     if (role && user.role !== role) {
         return <Navigate to="/" replace />
     }

@@ -36,3 +36,14 @@ export async function getCheckInStats(eventId) {
 
     return response.data;
 }
+
+
+
+export async function requestRefund(orderId, reason = null) {
+    const response = await api.post(
+        `/api/v1/orders/${orderId}/refund`,
+        reason ? { reason } : {}
+    );
+
+    return response.data;
+}

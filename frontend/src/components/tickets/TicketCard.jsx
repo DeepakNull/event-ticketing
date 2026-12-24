@@ -1,6 +1,7 @@
 
 import TicketQR from "./TicketQR";
 
+
 function formatDate(date) {
     return new Date(date).toLocaleString("en-IN", {
         dateStyle: "medium",
@@ -9,6 +10,11 @@ function formatDate(date) {
 }
 
 export default function TicketCard({ event, ticket }) {
+    // const [isRefundModalOpen, setIsRefundModalOpen] = useState(false);
+    // const [refundMessage, setRefundMessage] = useState("");
+
+    // const queryClient = useQueryClient();
+
     const statusStyles = {
         valid: "bg-green-100 text-green-700",
         used: "bg-gray-100 text-gray-700",
@@ -32,10 +38,9 @@ export default function TicketCard({ event, ticket }) {
                     </div>
 
                     <span
-                        className={`shrink-0 rounded-full px-3 py-1 text-xs font-semibold ${
-                            statusStyles[ticket.status] ||
+                        className={`shrink-0 rounded-full px-3 py-1 text-xs font-semibold ${statusStyles[ticket.status] ||
                             "bg-gray-100 text-gray-700"
-                        }`}
+                            }`}
                     >
                         {ticket.status.toUpperCase()}
                     </span>
@@ -81,6 +86,22 @@ export default function TicketCard({ event, ticket }) {
                         <TicketQR token={ticket.qr_token} />
                     </div>
                 )}
+
+                {/* {ticket.status === "valid" && (
+                    <div className="mt-4 border-t pt-4">
+                        <button
+                            onClick={() => {
+                                setRefundMessage("");
+                                setIsRefundModalOpen(true);
+                            }}
+                            className="w-full rounded-lg border border-red-300 px-4 py-2 text-sm font-medium text-red-600 hover:bg-red-50"
+                        >
+                            Request Refund
+                        </button>
+                    </div>
+                )} */}
+
+
 
                 {ticket.status === "used" && ticket.used_at && (
                     <p className="mt-3 text-center text-xs text-gray-500">
